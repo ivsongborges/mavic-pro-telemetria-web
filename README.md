@@ -28,9 +28,37 @@ só um deles:
 - `receiver/receiver.py` — receptor UDP no PC; mostra no terminal, grava `.jsonl` + `.csv` em `logs/` e serve o dashboard.
 - `receiver/webserver.py` + `receiver/web/index.html` — servidor HTTP/SSE e a página do dashboard (mapa, instrumentos).
 - `tools/simulate.py` — simulador de voo para testar o dashboard sem o drone.
+- `firebase/public/planejamento.html` + `planejamento-calc.js` — calculadora de planejamento de missão
+  (ver [Planejamento de missão](#planejamento-de-missão)); `tools/sync_planejamento.py` copia os dois
+  para `receiver/web/` e `tests/` tem os testes da matemática.
 - `firebase/` — configuração do Firebase Hosting + Realtime Database: dashboard web na nuvem,
   alternativa ao `receiver/` que não depende do PC estar ligado nem na mesma rede. Opcional —
   veja [`firebase/README.md`](firebase/README.md) para o passo a passo completo.
+
+## Planejamento de missão
+Os dois dashboards têm o botão **🧮 Planejamento** no cabeçalho, que abre uma calculadora para planejar
+uma missão **antes de voar** (`planejamento.html`; roda inteira no navegador, nada é enviado a servidor).
+Ela usa as contas do material de referência sobre mapeamento com o Mavic Pro e o Litchi, e os padrões
+reproduzem o exemplo de lá (0,5 ha a 31,1 m, sobreposição 80/70).
+
+- **📷 Fotos (mapeamento):** informe altitude, sobreposição frontal/lateral e intervalo entre disparos e
+  veja GSD, área do quadro no chão, espaçamento entre linhas e fotos, velocidade, distância voada,
+  número de fotos, **tempo de missão** e uso da bateria; mais uma tabela de como a altitude muda tudo
+  isso e a altitude necessária para um GSD alvo.
+- **🎬 Vídeo (mapeamento):** GSD e área do quadro em 4K/C4K/2,7K/Full HD, velocidade máxima sem borrão
+  (GSD × borrão aceito × obturador), sobreposição frontal resultante e quantos quadros extrair.
+- **🧍 Vídeo (detecção de pessoas):** pixels por pessoa, **altitude máxima** para o tamanho de quadro
+  que o modelo processa (≈ 12, 25, 37 e 74 m para 640, 1280, 1920 e 3840 px), tempo da pessoa no quadro
+  e detecções por pessoa.
+
+Área, margem da grade, bateria e dados da câmera (editáveis) valem para as três abas, e o que você digita
+fica salvo no navegador. É **planejamento**: estima a partir de fórmulas, não lê dados de fotos ou
+vídeos já gravados. Fórmulas e testes: [`firebase/public/planejamento-calc.js`](firebase/public/planejamento-calc.js)
+e `node --test tests/*.test.js` (confere os números do material de referência).
+
+A fonte única fica em `firebase/public/` (é o que o Hosting publica). Depois de editar a página, rode
+`python tools/sync_planejamento.py` para atualizar a cópia servida pelo dashboard local — o teste falha se
+as duas ficarem diferentes. No Firebase, publique com `firebase deploy --only hosting`.
 
 ## Envio local (UDP)
 ### Requisitos

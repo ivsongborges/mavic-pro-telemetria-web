@@ -91,6 +91,13 @@ Duas diferenças, pela natureza da nuvem em vez de UDP direto:
   Firebase entrega os dados de forma confiável e ordenada (sem "pacote perdido" como no UDP), então
   esse conceito não se aplica aqui.
 
+## Planejamento de missão
+O cabeçalho do dashboard tem o botão **🧮 Planejamento**, que abre `planejamento.html`: uma calculadora
+de tempo de missão, GSD, fotos, bateria e altitude máxima para detectar pessoas, que roda só no navegador
+(não usa o Firebase). Está em `public/`, então `firebase deploy --only hosting` publica junto com o
+dashboard. É a **fonte única**: depois de editar, rode `python tools/sync_planejamento.py` (na raiz do
+repositório) para copiar para `receiver/web/`. Detalhes no [README principal](../README.md#planejamento-de-missão).
+
 ## Como saber se o celular está conectado / se o voo já terminou
 O dashboard tem três indicadores, cada um dizendo uma coisa diferente:
 

@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planejamento de missão — Mavic Telemetry</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #171b22; --panel2: #1e232c; --line: #2a303b;
+    --text: #e6e9ef; --muted: #8b93a1; --accent: #38bdf8;
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+           padding: 6px 12px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px;
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 16px; font-weight: 650; }
+  header .meta { color: var(--muted); }
+  .spacer { flex: 1; }
+
+  main { max-width: 1180px; margin: 0 auto; padding: 14px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 650; letter-spacing: .06em;
+             text-transform: uppercase; color: var(--muted); }
+  details > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  details[open] > summary { margin-bottom: 10px; }
+  details > summary b { color: var(--text); font-weight: 650; }
+
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+  .fld { display: block; margin-bottom: 10px; }
+  .fld > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .fld small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .inp { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line);
+         border-radius: 6px; padding: 0 8px; }
+  .inp:focus-within { border-color: var(--accent); }
+  .inp input { background: transparent; border: 0; color: var(--text); font: inherit; padding: 7px 0;
+               width: 100%; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }
+  .inp em { font-style: normal; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  select.sel { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+               border-radius: 6px; padding: 7px 8px; font: inherit; }
+  .chk { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; cursor: pointer; }
+  .chk input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .usar { margin-top: 4px; padding: 3px 9px; font-size: 12px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button { padding: 8px 14px; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: #06212e; border-color: var(--accent); font-weight: 700; }
+
+  .layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+  .tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+  .tile .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .u { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .tile .s { font-size: 11px; color: var(--muted); }
+  .tile.ok .v { color: var(--ok); } .tile.warn .v { color: var(--warn); } .tile.bad .v { color: var(--bad); }
+
+  .bar { height: 10px; background: var(--panel2); border-radius: 6px; overflow: hidden; margin: 10px 0 2px; }
+  .bar > i { display: block; height: 100%; transition: width .25s; }
+  .barlbl { font-size: 12px; color: var(--muted); }
+
+  .note { border: 1px solid var(--line); border-left-width: 3px; border-radius: 6px; padding: 8px 10px;
+          margin-top: 8px; background: var(--panel2); }
+  .note.warn { border-left-color: var(--warn); } .note.bad { border-left-color: var(--bad); }
+  .note.ok { border-left-color: var(--ok); } .note.info { border-left-color: var(--accent); }
+  .note b { font-weight: 650; }
+
+  .tblwrap { overflow-x: auto; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  th:first-child, td:first-child { text-align: left; }
+  tr.atual td { background: rgba(56, 189, 248, .10); font-weight: 600; }
+  h3 { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 650; }
+  ul.dicas { margin: 6px 0 0; padding-left: 18px; }
+  ul.dicas li { margin-bottom: 5px; }
+
+  @media (max-width: 880px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html">← Dashboard</a>
+  <h1>🧮 Planejamento de missão</h1>
+  <span class="meta">Mavic Pro · tudo é calculado aqui no navegador, nada é enviado</span>
+  <span class="spacer"></span>
+  <button id="btnReset" title="Volta todos os campos aos valores do exemplo do material de referência">Restaurar padrões</button>
+</header>
+
+<main>
+  <div class="card">
+    <details id="detCam">
+      <summary>Câmera: <b id="resumoCam">Mavic Pro</b></summary>
+      <div class="row">
+        <label class="fld"><span>Largura do sensor</span><div class="inp"><input type="number" data-shared id="c_sensorW" step="0.01" min="1"><em>mm</em></div></label>
+        <label class="fld"><span>Distância focal (real)</span><div class="inp"><input type="number" data-shared id="c_focal" step="0.01" min="1"><em>mm</em></div></label>
+        <label class="fld"><span>Largura da foto</span><div class="inp"><input type="number" data-shared id="c_fotoW" step="1" min="100"><em>px</em></div></label>
+        <label class="fld"><span>Altura da foto</span><div class="inp"><input type="number" data-shared id="c_fotoH" step="1" min="100"><em>px</em></div></label>
+        <label class="fld"><span>Recorte do sensor no vídeo</span><div class="inp"><input type="number" data-shared id="c_recorte" step="0.05" min="1"><em>×</em></div>
+          <small>1 = o vídeo usa a largura inteira do sensor. Se o seu modo de vídeo tem recorte, a área no chão encolhe.</small></label>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <details open id="detArea">
+      <summary>Área e bateria <b id="resumoArea"></b></summary>
+      <div class="row">
+        <label class="fld"><span>Largura da área</span><div class="inp"><input type="number" data-shared id="a_largura" step="1" min="1"><em>m</em></div></label>
+        <label class="fld"><span>Comprimento da área</span><div class="inp"><input type="number" data-shared id="a_comprimento" step="1" min="1"><em>m</em></div></label>
+        <label class="fld"><span>Margem da grade</span><div class="inp"><input type="number" data-shared id="a_margem" step="1" min="0"><em>m</em></div>
+          <small>Estende a grade em volta da área. 10–15 m evita bordas com pouca sobreposição.</small></label>
+        <label class="fld"><span>Autonomia da bateria</span><div class="inp"><input type="number" data-shared id="a_autonomia" step="1" min="1"><em>min</em></div></label>
+        <label class="fld"><span>Reserva de bateria</span><div class="inp"><input type="number" data-shared id="a_reserva" step="1" min="0"><em>%</em></div></label>
+        <label class="fld"><span>Tempo extra</span><div class="inp"><input type="number" data-shared id="a_extra" step="0.5" min="0"><em>min</em></div>
+          <small>Decolagem, subida, retorno e pouso — fora da varredura.</small></label>
+      </div>
+    </details>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Tipo de missão">
+    <button role="tab" data-tab="foto">📷 Fotos (mapeamento)</button>
+    <button role="tab" data-tab="video">🎬 Vídeo (mapeamento)</button>
+    <button role="tab" data-tab="pessoas">🧍 Vídeo (detecção de pessoas)</button>
+  </nav>
+
+  <div class="layout">
+    <section class="card" aria-label="Entradas"><h2 id="tituloEntradas">Entradas</h2><div id="inputs"></div></section>
+    <section class="card" aria-label="Resultados" aria-live="polite"><h2>Resultados</h2><div id="results"></div></section>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Dicas do material de referência</summary>
+      <ul class="dicas">
+        <li><b>Altitude mínima:</b> a do obstáculo mais alto da área, mais uma folga. Árvores, prédios e postes podem chegar perto de 30 m; o Mavic Pro só detecta obstáculos à frente.</li>
+        <li><b>Altitude de RTH:</b> confira o valor nas configurações do drone. A volta é em linha reta até a decolagem, e esse caminho precisa estar livre nessa altura.</li>
+        <li><b>Sem precisar de 1 cm/px</b>, subir para 50–60 m deixa o GSD em ~1,6–2 cm e o voo mais rápido e seguro. Copas de árvores também saem melhores de mais alto: de perto a folhagem muda muito entre fotos e o software acha poucos pontos em comum.</li>
+        <li><b>Fotografe em JPEG</b> (RAW grava mais devagar) com obturador de 1/500 s ou mais rápido para não borrar a 1 cm/px.</li>
+        <li><b>Rolling shutter:</b> ative a correção no processamento (Pix4D, Metashape e ODM oferecem). A câmera do Mavic Pro usa esse tipo de obturador.</li>
+        <li><b>Passagem cruzada</b> ajuda onde há prédios e árvores. Para um mapa 2D de área plana costuma ser dispensável.</li>
+        <li><b>Vídeo:</b> os quadros não têm GPS. Para dar escala e posição real use pontos de controle no solo ou o arquivo de legenda <code>.SRT</code> que registra a posição durante a gravação. A qualidade costuma ser menor que a das fotos (compressão e rolling shutter): para ortomosaico com medições, foto ainda é melhor.</li>
+        <li><b>Regularização:</b> lembre do cadastro no SISANT (ANAC) e da solicitação no SARPAS (DECEA). Como o voo envolve filmar pessoas, confira as regras da ANAC para operação perto de terceiros e a LGPD.</li>
+      </ul>
+    </details>
+  </div>
+</main>
+
+<script src="planejamento-calc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const C = window.MissionCalc;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- estado (persistido no navegador) ----------
+  // Os padrões reproduzem o exemplo do material de referência: 0,5 ha a 31,1 m, sobreposição 80/70.
+  const DEFAULTS = {
+    tab: 'foto',
+    c_sensorW: '6.17', c_focal: '4.73', c_fotoW: '4000', c_fotoH: '3000', c_recorte: '1',
+    a_largura: '70.7', a_comprimento: '70.7', a_margem: '0', a_autonomia: '27', a_reserva: '25', a_extra: '3',
+    // fotos
+    f_alt: '31.1', f_ovFrontal: '80', f_ovLateral: '70', f_intervalo: '2.2', f_velMax: '15', f_cruzada: true, f_gsdAlvo: '1',
+    // vídeo (mapeamento)
+    v_alt: '31.1', v_res: '3840x2160', v_obturador: '500', v_borrao: '1', v_vel: '5', v_intervalo: '1',
+    v_ovAlvo: '80', v_ovLateral: '70', v_fps: '30', v_cruzada: true,
+    // vídeo (pessoas)
+    p_alt: '31', p_larguraModelo: '640', p_pessoa: '0.5', p_minPx: '20', p_vel: '5', p_fps: '5', p_minDet: '3',
+    p_aspecto: '0.5625', p_ovLateral: '25', p_cruzada: false,
+  };
+  const STORE = 'mavic-planejamento-v1';
+  const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (_) { return {}; } };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (_) {} };
+  let state = Object.assign({}, DEFAULTS, load());
+
+  const n = (id) => parseFloat(String(state[id]).replace(',', '.'));
+
+  // ---------- formatação ----------
+  const fmts = {};
+  const f = (v, d = 1) => {
+    if (!isFinite(v)) return '--';
+    return (fmts[d] = fmts[d] || new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })).format(v);
+  };
+  const dist = (m) => (m >= 1000 ? `${f(m / 1000, 2)} km` : `${f(m, 0)} m`);
+  const hora = C.formatarTempo;
+
+  // ---------- campos de cada aba ----------
+  const num = (id, label, un, step, min, extra) => Object.assign({ id, label, un, step, min }, extra || {});
+  const TABS = {
+    foto: {
+      titulo: 'Fotos (mapeamento)',
+      campos: [
+        num('f_alt', 'Altitude', 'm', 0.1, 1),
+        { tipo: 'gsd' },
+        num('f_ovFrontal', 'Sobreposição frontal', '%', 1, 0),
+        num('f_ovLateral', 'Sobreposição lateral', '%', 1, 0),
+        num('f_intervalo', 'Intervalo entre disparos', 's', 0.1, 0.1, { dica: 'Mínimo da câmera em JPEG — o Litchi usa cerca de 2,2 s no Mavic Pro.' }),
+        num('f_velMax', 'Velocidade máxima do drone', 'm/s', 0.5, 0.5),
+        { tipo: 'check', id: 'f_cruzada', label: 'Passagem cruzada (grade dupla)' },
+      ],
+    },
+    video: {
+      titulo: 'Vídeo (mapeamento)',
+      campos: [
+        num('v_alt', 'Altitude', 'm', 0.1, 1),
+        { tipo: 'select', id: 'v_res', label: 'Resolução do vídeo', opcoes: [
+          ['3840x2160', '4K UHD — 3840×2160'], ['4096x2160', 'C4K — 4096×2160'],
+          ['2704x1520', '2,7K — 2704×1520'], ['1920x1080', 'Full HD — 1920×1080'] ] },
+        num('v_vel', 'Velocidade de voo', 'm/s', 0.5, 0.5),
+        num('v_obturador', 'Obturador (1/N s)', '1/', 50, 30, { dica: 'No modo automático o vídeo costuma ficar em 1/60 s, o que a 5 m/s dá ~9 px de borrão. Ajuste manualmente.' }),
+        num('v_borrao', 'Borrão aceito', 'px', 0.1, 0.1),
+        num('v_intervalo', 'Intervalo de extração de quadros', 's', 0.1, 0.05),
+        num('v_fps', 'Quadros por segundo do vídeo', 'fps', 1, 1),
+        num('v_ovAlvo', 'Sobreposição frontal desejada', '%', 1, 0),
+        num('v_ovLateral', 'Sobreposição lateral', '%', 1, 0),
+        { tipo: 'check', id: 'v_cruzada', label: 'Passagem cruzada (grade dupla)' },
+      ],
+    },
+    pessoas: {
+      titulo: 'Vídeo (detecção de pessoas)',
+      campos: [
+        num('p_alt', 'Altitude', 'm', 0.1, 1),
+        num('p_larguraModelo', 'Largura do quadro que o modelo processa', 'px', 1, 64, { lista: 'larguras', dica: 'YOLO padrão reduz o quadro para 640 px. Em borda (edge) costuma ficar bem abaixo de 4K.' }),
+        num('p_pessoa', 'Largura da pessoa vista de cima', 'm', 0.05, 0.1, { dica: 'Ombro a ombro, ~0,5 m.' }),
+        num('p_minPx', 'Pixels mínimos por pessoa', 'px', 1, 1, { dica: 'Abaixo de ~20 px a detecção piora muito.' }),
+        num('p_vel', 'Velocidade de voo', 'm/s', 0.5, 0.5),
+        num('p_fps', 'Quadros processados por segundo', 'fps', 0.5, 0.1),
+        num('p_minDet', 'Detecções mínimas por pessoa', '', 1, 1, { dica: 'Ao menos 3, para confirmar e rastrear.' }),
+        { tipo: 'select', id: 'p_aspecto', label: 'Proporção do quadro', opcoes: [['0.5625', '16:9 (vídeo)'], ['0.75', '4:3 (foto)']] },
+        num('p_ovLateral', 'Sobreposição lateral', '%', 1, 0, { dica: '20–30% basta: só para não deixar faixas sem cobertura nem cortar pessoas na borda do quadro.' }),
+        { tipo: 'check', id: 'p_cruzada', label: 'Passagem cruzada (grade dupla)' },
+      ],
+    },
+  };
+
+  function campoHtml(c) {
+    if (c.tipo === 'check') {
+      return `<label class="chk"><input type="checkbox" id="${c.id}" ${state[c.id] ? 'checked' : ''}> ${c.label}</label>`;
+    }
+    if (c.tipo === 'select') {
+      const ops = c.opcoes.map(([v, t]) => `<option value="${v}" ${String(state[c.id]) === v ? 'selected' : ''}>${t}</option>`).join('');
+      return `<label class="fld"><span>${c.label}</span><select class="sel" id="${c.id}">${ops}</select></label>`;
+    }
+    if (c.tipo === 'gsd') {
+      return `<label class="fld"><span>GSD desejado (opcional)</span>
+        <div class="inp"><input type="number" id="f_gsdAlvo" step="0.1" min="0.1" value="${state.f_gsdAlvo}"><em>cm/px</em></div>
+        <small id="hintGsd"></small></label>`;
+    }
+    const lista = c.lista ? ` list="${c.lista}"` : '';
+    return `<label class="fld"><span>${c.label}</span>
+      <div class="inp"><input type="number" id="${c.id}" step="${c.step}" min="${c.min}" value="${state[c.id]}" inputmode="decimal"${lista}><em>${c.un || ''}</em></div>
+      ${c.dica ? `<small>${c.dica}</small>` : ''}</label>`;
+  }
+
+  // ---------- leitura dos parâmetros ----------
+  const cam = () => ({ nome: 'personalizada', sensorW: n('c_sensorW'), focal: n('c_focal'), fotoW: n('c_fotoW'), fotoH: n('c_fotoH') });
+  const comum = () => ({
+    cam: cam(), largura: n('a_largura'), comprimento: n('a_comprimento'), margem: n('a_margem'),
+    autonomiaMin: n('a_autonomia'), reservaPct: n('a_reserva'), extraMin: n('a_extra'),
+  });
+  const PARAMS = {
+    foto: () => Object.assign(comum(), {
+      alt: n('f_alt'), ovFrontal: n('f_ovFrontal'), ovLateral: n('f_ovLateral'), intervalo: n('f_intervalo'),
+      velMax: n('f_velMax'), cruzada: !!state.f_cruzada,
+    }),
+    video: () => {
+      const [w, h] = String(state.v_res).split('x').map(Number);
+      return Object.assign(comum(), {
+        alt: n('v_alt'), resW: w, resH: h, recorte: n('c_recorte'), obturador: n('v_obturador'), borraoPx: n('v_borrao'),
+        vel: n('v_vel'), intervaloExtracao: n('v_intervalo'), ovFrontalAlvo: n('v_ovAlvo'), ovLateral: n('v_ovLateral'),
+        fps: n('v_fps'), cruzada: !!state.v_cruzada,
+      });
+    },
+    pessoas: () => Object.assign(comum(), {
+      alt: n('p_alt'), larguraModeloPx: n('p_larguraModelo'), pessoaM: n('p_pessoa'), minPx: n('p_minPx'),
+      vel: n('p_vel'), fpsModelo: n('p_fps'), minDeteccoes: n('p_minDet'), aspecto: n('p_aspecto'),
+      recorte: n('c_recorte'), ovLateral: n('p_ovLateral'), cruzada: !!state.p_cruzada,
+    }),
+  };
+  const PLANNERS = { foto: C.planejarFoto, video: C.planejarVideoMapa, pessoas: C.planejarPessoas };
+
+  // ---------- peças de HTML ----------
+  const tile = (k, v, u, s, cls) =>
+    `<div class="tile ${cls || ''}"><div class="k">${k}</div><div class="v">${v}<span class="u">${u || ''}</span></div><div class="s">${s || '&nbsp;'}</div></div>`;
+  const note = (cls, html) => `<div class="note ${cls}">${html}</div>`;
+  const bateriaBar = (b) => {
+    const pct = b.usoPct;
+    const cor = pct > 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)';
+    return `<div class="bar"><i style="width:${Math.max(2, Math.min(100, pct))}%;background:${cor}"></i></div>
+      <div class="barlbl">Bateria: ${f(pct, 0)}% dos ${f(b.usavelSeg / 60, 1)} min úteis (autonomia menos a reserva)</div>`;
+  };
+  const bateriaNotas = (r) => {
+    const pct = r.bateria.usoPct;
+    if (pct > 100) return note('bad', `<b>Não cabe numa bateria</b> (${f(pct, 0)}% do tempo útil). Divida em ${Math.ceil(pct / 100)} voos, suba a altitude ou reduza a área.`);
+    if (pct > 80) return note('warn', `<b>Perto do limite da bateria</b> (${f(pct, 0)}% do tempo útil). Considere dividir a missão.`);
+    return note('ok', `Cabe numa bateria com folga (${f(pct, 0)}% do tempo útil).`);
+  };
+  const altNota = (alt) => alt > 120
+    ? note('warn', `<b>Altitude acima de 120 m.</b> A altura máxima usual para operação é 120 m acima do solo: confira as regras da ANAC e do DECEA.`) : '';
+  const margemNota = () => n('a_margem') === 0
+    ? note('info', 'Com margem da grade em 0 m, as bordas ficam com pouca sobreposição e saem distorcidas no ortomosaico. O material recomenda uns 10–15 m.') : '';
+  const linhasTxt = (r) => `${r.linhas} linhas${r.linhasCruzadas ? ` + ${r.linhasCruzadas} cruzadas` : ''}`;
+
+  // ---------- resultados por aba ----------
+  function renderFoto(r, p) {
+    const alts = [30, 40, 50, 60, 80, 100, 120];
+    if (!alts.includes(p.alt)) alts.push(p.alt);
+    alts.sort((a, b) => a - b);
+    const linhas = C.tabelaAltitudes(p, alts).map((t) =>
+      `<tr class="${t.alt === p.alt ? 'atual' : ''}"><td>${f(t.alt, t.alt % 1 ? 1 : 0)} m${t.alt === p.alt ? ' (atual)' : ''}</td>
+        <td>${f(t.gsdCm, 2)} cm/px</td><td>${f(t.vel, 1)} m/s</td><td>${dist(t.distancia)}</td><td>${t.fotos}</td><td>${hora(t.tempoTotal)}</td></tr>`).join('');
+    return `<div class="tiles">
+        ${tile('Tempo total', hora(r.tempoTotal), '', `varredura ${hora(r.tempoVarredura)} + extras ${f(p.extraMin, 1)} min`)}
+        ${tile('Distância voada', dist(r.distancia), '', linhasTxt(r))}
+        ${tile('Fotos', r.fotos, '', `1 a cada ${f(r.passoFoto, 1)} m (${f(r.intervaloEfetivo, 1)} s)`)}
+        ${tile('GSD', f(r.gsdCm, 2), 'cm/px', `quadro ${f(r.footW, 1)} × ${f(r.footH, 1)} m`)}
+        ${tile('Velocidade', f(r.vel, 1), 'm/s', `${f(r.vel * 3.6, 0)} km/h`)}
+        ${tile('Entre linhas', f(r.passoLinha, 1), 'm', `área ${f(r.area / 10000, 2)} ha`)}
+      </div>
+      ${bateriaBar(r.bateria)}
+      ${bateriaNotas(r)}
+      ${r.limitadoPelaVelocidade ? note('info', `A velocidade ideal seria ${f(r.velIdeal, 1)} m/s; limitada a ${f(r.vel, 1)} m/s. As fotos continuam a cada ${f(r.passoFoto, 1)} m, então o disparo passa a ser a cada ${f(r.intervaloEfetivo, 1)} s.`) : ''}
+      ${altNota(p.alt)}
+      ${margemNota()}
+      ${note('info', `Conta por área (a do material de referência): ≈ ${dist(r.aproximacao.distancia)} e ≈ ${f(r.aproximacao.fotos, 0)} fotos. A diferença para os números acima vem de arredondar linhas e fotos para inteiros; o app de voo (Litchi) costuma mostrar valores próximos dos de cima.`)}
+      <h3>Efeito da altitude na mesma missão</h3>
+      <div class="tblwrap"><table>
+        <thead><tr><th>Altitude</th><th>GSD</th><th>Velocidade</th><th>Percurso</th><th>Fotos</th><th>Tempo total</th></tr></thead>
+        <tbody>${linhas}</tbody></table></div>
+      ${note('info', 'Regra prática: espaçamento entre linhas, entre fotos e velocidade crescem junto com a altitude, então tempo e número de fotos caem com o quadrado dela. Subir de 30 para 60 m reduz o voo a cerca de ¼ numa área grande; numa área pequena a redução é menor.')}`;
+  }
+
+  function renderVideo(r, p) {
+    const borraoOk = r.borraoEsperadoPx <= p.borraoPx + 1e-9;
+    const ovOk = r.ovFrontalPct >= p.ovFrontalAlvo - 1e-9;
+    return `<div class="tiles">
+        ${tile('Tempo total', hora(r.tempoTotal), '', `varredura ${hora(r.tempoVarredura)} + extras ${f(p.extraMin, 1)} min`)}
+        ${tile('Distância voada', dist(r.distancia), '', linhasTxt(r))}
+        ${tile('GSD', f(r.gsdCm, 2), 'cm/px', `quadro ${f(r.footW, 1)} × ${f(r.footH, 1)} m`)}
+        ${tile('Velocidade máx. sem borrão', f(r.velMaxSemBorrao, 1), 'm/s', `você voa a ${f(p.vel, 1)} m/s`, borraoOk ? 'ok' : 'bad')}
+        ${tile('Sobreposição frontal', f(r.ovFrontalPct, 0), '%', `desejada ${f(p.ovFrontalAlvo, 0)}%`, ovOk ? 'ok' : 'warn')}
+        ${tile('Quadros a extrair', r.quadros, '', `1 a cada ${r.aCadaNQuadros} de ${f(p.fps, 0)} fps`)}
+      </div>
+      ${bateriaBar(r.bateria)}
+      ${bateriaNotas(r)}
+      ${borraoOk ? '' : note('bad', `<b>Borrão esperado ≈ ${f(r.borraoEsperadoPx, 1)} px</b> (aceito: ${f(p.borraoPx, 1)} px). Voe a no máximo ${f(r.velMaxSemBorrao, 1)} m/s, feche o obturador (maior N) ou aceite mais borrão.`)}
+      ${r.ovFrontalPct < 0 ? note('bad', '<b>Há lacunas entre os quadros extraídos</b> (sobreposição negativa): extraia quadros com mais frequência ou voe mais devagar.') : ''}
+      ${ovOk ? '' : note('warn', `Para ${f(p.ovFrontalAlvo, 0)}% de sobreposição frontal extraia um quadro a cada <b>${f(r.intervaloMax, 2)} s</b> ou menos (hoje ${f(p.intervaloExtracao, 2)} s).`)}
+      ${altNota(p.alt)}
+      ${margemNota()}
+      ${note('info', `A 16:9 o vídeo corta a altura do sensor, então cobre menos chão para a frente (${f(r.footH, 1)} m) do que uma foto 4:3 (${f(r.footW * 0.75, 1)} m) com a mesma largura.`)}
+      ${note('info', 'Os quadros de vídeo não têm GPS: use pontos de controle no solo ou o arquivo <code>.SRT</code> da gravação. A qualidade costuma ser menor que a das fotos (compressão e rolling shutter).')}`;
+  }
+
+  function renderPessoas(r, p) {
+    const tab = C.tabelaAltitudeMaxima(p.pessoaM, p.minPx, p.cam, p.recorte).map((l) =>
+      `<tr class="${l.larguraPx === p.larguraModeloPx ? 'atual' : ''}"><td>${l.larguraPx} px${l.larguraPx === 3840 ? ' (4K, só no vídeo gravado)' : ''}</td><td>≈ ${f(l.altMax, 0)} m</td></tr>`).join('');
+    return `<div class="tiles">
+        ${tile('Pixels por pessoa', f(r.pxPorPessoa, 1), 'px', `mínimo ${f(p.minPx, 0)} px`, r.pxOk ? 'ok' : 'bad')}
+        ${tile('Altitude máxima', f(r.altMax, 0), 'm', `a sua: ${f(p.alt, 1)} m`, p.alt <= r.altMax + 1e-9 ? 'ok' : 'bad')}
+        ${tile('Pessoa no quadro', f(r.tempoNoQuadro, 1), 's', `quadro ${f(r.footW, 1)} × ${f(r.footH, 1)} m`)}
+        ${tile('Detecções por pessoa', f(r.deteccoes, 1), '', `mínimo ${f(p.minDeteccoes, 0)}`, r.deteccoesOk ? 'ok' : 'bad')}
+        ${tile('Entre linhas', f(r.passoLinha, 1), 'm', linhasTxt(r))}
+        ${tile('Tempo total', hora(r.tempoTotal), '', `${dist(r.distancia)} · varredura ${hora(r.tempoVarredura)}`)}
+      </div>
+      ${bateriaBar(r.bateria)}
+      ${bateriaNotas(r)}
+      ${r.pxOk ? '' : note('bad', `<b>Cada pessoa fica com ≈ ${f(r.pxPorPessoa, 1)} px</b>, abaixo de ${f(p.minPx, 0)}: a detecção piora muito. Desça para ≤ ${f(r.altMax, 0)} m, use um quadro maior no modelo, ou divida o quadro em blocos (por exemplo com SAHI) — isso multiplica o processamento.`)}
+      ${r.deteccoesOk ? '' : note('bad', `<b>Cada pessoa aparece só ${f(r.deteccoes, 1)} vez(es)</b> (mínimo ${f(p.minDeteccoes, 0)}). Voe a ≤ ${f(r.footH / (p.minDeteccoes / p.fpsModelo), 1)} m/s ou processe ao menos ${f(r.fpsMinimo, 1)} quadros por segundo.`)}
+      ${altNota(p.alt)}
+      ${margemNota()}
+      <h3>Altitude máxima por tamanho de quadro (${f(p.minPx, 0)} px por pessoa de ${f(p.pessoaM, 2)} m)</h3>
+      <div class="tblwrap"><table><thead><tr><th>Largura do quadro do modelo</th><th>Altitude máxima</th></tr></thead><tbody>${tab}</tbody></table></div>
+      ${note('info', 'O vídeo ao vivo do Mavic Pro chega a 720p ou 1080p, comprimido, e modelos como o YOLO ainda reduzem o quadro (640 px por padrão). O equilíbrio entre altitude, resolução e quadros por segundo no hardware de borda é o ponto central do projeto.')}
+      ${note('info', 'De cima a pessoa vira só cabeça e ombros, e modelos treinados no COCO não são bons nisso. Ajuste o modelo com um dataset aéreo (como o VisDrone) ou incline o gimbal para −45° a −60° (mostra mais do corpo, mas a escala varia ao longo do quadro). Pessoas sob árvores desaparecem na vista de cima. Para contar pessoas, use rastreamento (como ByteTrack); sem isso a mesma pessoa é contada em vários quadros.')}
+      ${note('info', 'Como o voo envolve filmar pessoas, confira as regras da ANAC para operação perto de terceiros e a LGPD.')}`;
+  }
+  const RENDER = { foto: renderFoto, video: renderVideo, pessoas: renderPessoas };
+
+  // ---------- ciclo principal ----------
+  function recalc() {
+    const tab = state.tab;
+    const p = PARAMS[tab]();
+    const r = PLANNERS[tab](p);
+    $('results').innerHTML = r.ok
+      ? RENDER[tab](r, p)
+      : `<div class="note bad"><b>Confira os campos:</b><ul>${r.erros.map((e) => `<li>${e}</li>`).join('')}</ul></div>`;
+    const c = cam();
+    $('resumoCam').textContent = `${f(c.sensorW, 2)} mm · ${f(c.focal, 2)} mm · ${f(c.fotoW, 0)}×${f(c.fotoH, 0)} px`;
+    $('resumoArea').textContent = `— ${f(n('a_largura') * n('a_comprimento') / 10000, 2)} ha`;
+    if (tab === 'foto' && $('hintGsd')) {
+      const alt = C.altitudeParaGsd(n('f_gsdAlvo') / 100, c, c.fotoW);
+      $('hintGsd').innerHTML = isFinite(alt) && alt > 0
+        ? `→ altitude de ≈ ${f(alt, 1)} m <button class="usar" type="button" id="btnUsarAlt">usar</button>` : '';
+      const b = $('btnUsarAlt');
+      if (b) b.onclick = () => { state.f_alt = String(Math.round(alt * 10) / 10); $('f_alt').value = state.f_alt; save(); recalc(); };
+    }
+  }
+
+  function renderInputs() {
+    const t = TABS[state.tab];
+    $('tituloEntradas').textContent = `Entradas — ${t.titulo}`;
+    $('inputs').innerHTML = t.campos.map(campoHtml).join('') +
+      '<datalist id="larguras"><option value="640"><option value="1280"><option value="1920"><option value="3840"></datalist>';
+    $('inputs').querySelectorAll('input, select').forEach((el) => {
+      el.addEventListener('input', () => {
+        if (el.id === 'f_gsdAlvo') { state.f_gsdAlvo = el.value; save(); recalc(); return; }
+        state[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+        save(); recalc();
+      });
+    });
+    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+    recalc();
+  }
+
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    state.tab = b.dataset.tab; save(); renderInputs();
+  }));
+
+  function bindShared() {
+    document.querySelectorAll('[data-shared]').forEach((el) => {
+      el.value = state[el.id];
+      el.oninput = () => { state[el.id] = el.value; save(); recalc(); };
+    });
+  }
+
+  $('btnReset').addEventListener('click', () => {
+    state = Object.assign({}, DEFAULTS, { tab: state.tab });
+    save(); bindShared(); renderInputs();
+  });
+
+  bindShared();
+  renderInputs();
+})();
+</script>
+</body>
+</html>
