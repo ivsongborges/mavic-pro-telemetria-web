@@ -171,9 +171,274 @@ test('formatarTempo', () => {
   assert.equal(C.formatarTempo(NaN), '--');
 });
 
+// ---------- catálogo de drones ----------
+
+const MAVIC = C.DRONES['mavic-pro'];
+const M4E = C.DRONES['matrice-4e'];
+
+test('catálogo: o FOV e o equivalente de 35 mm calculados batem com os números oficiais da DJI', () => {
+  // Mavic Pro: 78,8° e 26 mm. Matrice 4E (grande-angular): 84° e 24 mm.
+  for (const d of [MAVIC, M4E]) {
+    perto(C.fovDiagonal(d.camera), d.camera.fovOficial, 0.6, `FOV ${d.nome}`);
+    perto(C.equivalente35(d.camera), d.camera.equiv35, 0.6, `equivalente 35 mm ${d.nome}`);
+  }
+  // o do 4E é uma conferência forte porque sensor e focal foram derivados, não publicados
+  perto(C.fovDiagonal(M4E.camera), 84, 0.1, 'FOV 4E');
+});
+
+test('catálogo: GSD do Matrice 4E (≈ 2,73 cm/px a 100 m, ou H/36,6) e ida e volta altitude ↔ GSD', () => {
+  const cam = M4E.camera;
+  perto(C.gsd(100, cam, cam.fotoW) * 100, 2.73, 0.01, 'GSD a 100 m');
+  const alt = C.altitudeParaGsd(0.02, cam, cam.fotoW);
+  perto(alt, 73.2, 0.2, 'altitude para 2 cm/px');
+  perto(C.gsd(alt, cam, cam.fotoW) * 100, 2, 1e-9, 'ida e volta');
+  // vídeo 4K com recorte: a relação também é reversível
+  const a2 = C.altitudeParaGsd(0.015, cam, 3840, 1.25);
+  perto(C.gsd(a2, cam, 3840, 1.25) * 100, 1.5, 1e-9, 'ida e volta no vídeo');
+});
+
+test('catálogo: cada drone tem padrões coerentes e gera um plano válido', () => {
+  for (const d of [MAVIC, M4E]) {
+    for (const f of d.formatosFoto) assert.ok(f.intervaloPadrao >= f.intervaloMin, `${d.nome} ${f.id}`);
+    assert.ok(d.velMax <= d.velMaxFabricante + 1e-9, `${d.nome} velMax`);
+    const f = d.formatosFoto[0];
+    const r = C.planejarFoto({
+      cam: d.camera, alt: 60, ovFrontal: 80, ovLateral: 70, intervalo: f.intervaloPadrao, intervaloMin: f.intervaloMin,
+      velMax: d.velMax, largura: 200, comprimento: 300, cruzada: false, extraMin: 3, autonomiaMin: d.autonomiaMin, reservaPct: 25,
+    });
+    assert.equal(r.ok, true, `${d.nome}: ${r.erros}`);
+    for (const m of d.videoModos) assert.ok(m.fpsMax >= 24, `${d.nome} ${m.id}`);
+  }
+});
+
+test('intervalo mínimo por modelo e formato: abaixo do mínimo é recusado, igual ao mínimo passa', () => {
+  const base = { alt: 60, ovFrontal: 80, ovLateral: 70, velMax: 21, largura: 100, comprimento: 100, cruzada: false,
+    extraMin: 0, autonomiaMin: 49, reservaPct: 25, cam: M4E.camera };
+  const jpeg = M4E.formatosFoto[0], raw = M4E.formatosFoto[1];
+  assert.equal(C.planejarFoto(Object.assign({}, base, { intervalo: 0.4, intervaloMin: jpeg.intervaloMin })).ok, false);
+  assert.equal(C.planejarFoto(Object.assign({}, base, { intervalo: 0.5, intervaloMin: jpeg.intervaloMin })).ok, true);
+  // com RAW o mínimo do 4E sobe para 2 s
+  const r = C.planejarFoto(Object.assign({}, base, { intervalo: 1, intervaloMin: raw.intervaloMin }));
+  assert.equal(r.ok, false);
+  assert.match(r.erros.join(' '), /mínimo/);
+  // Mavic Pro: 2 s em JPEG, 5 s com RAW
+  assert.equal(C.formatoFoto(MAVIC, 'jpeg').intervaloMin, 2);
+  assert.equal(C.formatoFoto(MAVIC, 'raw').intervaloMin, 5);
+  assert.equal(C.formatoFoto(MAVIC, 'inexistente').id, 'jpeg'); // id desconhecido → o primeiro
+});
+
+test('o intervalo do modelo limita a velocidade: 4E (0,5 s) voa bem mais rápido que o Mavic Pro (2 s)', () => {
+  const comum = { alt: 30, ovFrontal: 80, ovLateral: 70, largura: 100, comprimento: 100, cruzada: false, extraMin: 0, reservaPct: 25 };
+  const mp = C.planejarFoto(Object.assign({}, comum, { cam: MAVIC.camera, intervalo: 2, intervaloMin: 2, velMax: 15, autonomiaMin: 27 }));
+  const m4 = C.planejarFoto(Object.assign({}, comum, { cam: M4E.camera, intervalo: 0.5, intervaloMin: 0.5, velMax: 21, autonomiaMin: 49 }));
+  assert.ok(m4.vel > 2 * mp.vel, `4E ${m4.vel} vs Mavic ${mp.vel}`);
+  assert.equal(mp.limitadoPelaVelocidade, false);
+});
+
+test('vídeo: quadros por segundo acima do máximo do modo são recusados', () => {
+  const v = Object.assign({}, VIDEO, { fps: 60, fpsMax: 30 });
+  assert.equal(C.planejarVideoMapa(v).ok, false);
+  assert.equal(C.planejarVideoMapa(Object.assign({}, VIDEO, { fps: 30, fpsMax: 30 })).ok, true);
+});
+
+// ---------- geometria de áreas ----------
+
+test('projeção local: 0,001° × 0,001° vale ≈ 12 364 m² no equador e metade a 60° de latitude', () => {
+  const quad = (lat) => [[lat, 10], [lat, 10.001], [lat + 0.001, 10.001], [lat + 0.001, 10]];
+  perto(C.areaPoligono(C.projetar(quad(0)).pts), 111.195 ** 2, 15, 'equador');
+  perto(C.areaPoligono(C.projetar(quad(60)).pts), 111.195 * 111.195 * 0.5, 15, '60°'); // 1° de longitude = cos(60°)·111,2 km
+});
+
+test('projeção local: ida e volta devolve os mesmos vértices', () => {
+  const ll = [[-23.5505, -46.6333], [-23.5498, -46.6321], [-23.5512, -46.6317]];
+  const p = C.projetar(ll);
+  const volta = C.desprojetar(p.pts, p.ref);
+  volta.forEach((q, i) => { perto(q[0], ll[i][0], 1e-9, 'lat'); perto(q[1], ll[i][1], 1e-9, 'lng'); });
+});
+
+test('área e perímetro de polígonos conhecidos', () => {
+  perto(C.areaPoligono([[0, 0], [10, 0], [10, 5], [0, 5]]), 50, 1e-9, 'retângulo');
+  perto(C.areaPoligono([[0, 0], [10, 0], [0, 6]]), 30, 1e-9, 'triângulo');
+  perto(C.areaPoligono([[0, 0], [10, 0], [10, 10], [5, 10], [5, 5], [0, 5]]), 75, 1e-9, 'em L');
+  perto(C.perimetroPoligono([[0, 0], [10, 0], [10, 5], [0, 5]]), 30, 1e-9, 'perímetro');
+});
+
+const girar = (pts, grausAntiHorario, dx, dy) => {
+  const a = grausAntiHorario * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return pts.map((q) => [q[0] * c - q[1] * s + (dx || 0), q[0] * s + q[1] * c + (dy || 0)]);
+};
+
+test('menor retângulo: acha 100 × 40 m e a direção do lado maior mesmo girado', () => {
+  const ret = [[0, 0], [100, 0], [100, 40], [0, 40]];
+  const r0 = C.retanguloMinimo(ret);
+  perto(r0.comprimento, 100, 1e-6); perto(r0.largura, 40, 1e-6); perto(r0.rumoGraus, 90, 1e-6, 'lado maior leste-oeste = rumo 90°');
+  const r30 = C.retanguloMinimo(girar(ret, 30, 500, -200)); // lado maior a 30° do leste → rumo 60°
+  perto(r30.comprimento, 100, 1e-6); perto(r30.largura, 40, 1e-6); perto(r30.rumoGraus, 60, 1e-6, 'rumo');
+  const norte = C.retanguloMinimo([[0, 0], [40, 0], [40, 100], [0, 100]]); // lado maior norte-sul
+  perto(norte.rumoGraus % 180, 0, 1e-6, 'norte-sul = rumo 0°');
+});
+
+test('polígono que se cruza ou tem pouca área é recusado', () => {
+  assert.equal(C.autoIntersecta([[0, 0], [10, 10], [10, 0], [0, 10]]), true); // gravata
+  assert.equal(C.autoIntersecta([[0, 0], [10, 0], [10, 10], [0, 10]]), false);
+  assert.equal(C.autoIntersecta([[0, 0], [10, 0], [10, 10], [5, 10], [5, 5], [0, 5]]), false); // em L
+  assert.equal(C.errosPoligono([[0, 0], [10, 0], [10, 10], [0, 10]]).length, 0);
+  assert.ok(C.errosPoligono([[0, 0], [10, 0]]).length > 0);
+  assert.ok(C.errosPoligono([[0, 0], [0.5, 0], [0.5, 0.5]]).length > 0);
+});
+
+test('varredura: um retângulo desenhado, em qualquer posição e rumo, dá o mesmo que largura × comprimento', () => {
+  const W = 70.7, L = 120, pl = 12.18, pf = 6.09;
+  const ref = C.varredura(W, L, pl, pf, false);
+  for (const rot of [0, 23, 90, 141]) {
+    const poly = girar([[0, 0], [L, 0], [L, W], [0, W]], rot, 1234, -987);
+    // linhas paralelas ao comprimento: o rumo do lado maior
+    const rumo = C.retanguloMinimo(poly).rumoGraus;
+    const v = C.varreduraPoligono(poly, rumo, pl, pf, 0, false);
+    assert.equal(v.fotos, ref.fotos, `fotos a ${rot}°`);
+    perto(v.distancia, ref.distancia, ref.distancia * 0.005, `distância a ${rot}°`);
+  }
+});
+
+test('rumo automático: num retângulo comprido, as linhas seguem (quase) o lado maior e nunca perdem para ele', () => {
+  const poly = girar([[0, 0], [300, 0], [300, 40], [0, 40]], 25);
+  const lado = C.retanguloMinimo(poly).rumoGraus;
+  const r = C.melhorRumo(poly, 12, 6, 0, false);
+  const dif = Math.min(Math.abs(r - lado), 180 - Math.abs(r - lado));
+  // pode desviar alguns graus do lado maior: com 4 linhas o espaçamento cai a 10 m (limite 12 m),
+  // e com 5 linhas levemente inclinadas fica em ~11 m, voando menos
+  assert.ok(dif <= 10, `rumo ${r}°, lado maior ${lado}°`);
+  const auto = C.varreduraPoligono(poly, r, 12, 6, 0, false).distancia;
+  const alinhado = C.varreduraPoligono(poly, lado, 12, 6, 0, false).distancia;
+  const perpendicular = C.varreduraPoligono(poly, lado + 90, 12, 6, 0, false).distancia;
+  assert.ok(auto <= alinhado + 1e-6, `automático ${auto} vs alinhado ${alinhado}`);
+  // nesta geometria o ganho é modesto (~10%): 4 linhas de 300 m × 25 linhas de 40 m + 24 transições de 12 m
+  assert.ok(auto <= perpendicular + 1e-6, `automático ${auto} vs perpendicular ${perpendicular}`);
+  assert.ok(auto < 0.95 * perpendicular, `automático ${auto} vs perpendicular ${perpendicular}`);
+});
+
+test('serpentina: a escolha do sentido não depende de qual lado a linha curta fica (simetria)', () => {
+  // retângulo girado: inclinar +3° ou −3° em relação ao lado maior é imagem espelhada → mesmo percurso
+  const poly = girar([[0, 0], [300, 0], [300, 40], [0, 40]], 25);
+  const lado = C.retanguloMinimo(poly).rumoGraus;
+  const mais = C.varreduraPoligono(poly, lado + 3, 12, 6, 0, false);
+  const menos = C.varreduraPoligono(poly, lado - 3, 12, 6, 0, false);
+  perto(mais.distancia, menos.distancia, 1, 'distância');
+  assert.equal(mais.fotos, menos.fotos);
+});
+
+test('planejar com polígono: usa a área desenhada e dispensa largura/comprimento', () => {
+  const poly = [[0, 0], [150, 0], [150, 100], [60, 100], [60, 40], [0, 40]]; // em L, 10 500 m²...
+  const r = C.planejarFoto({
+    alt: 50, ovFrontal: 80, ovLateral: 70, intervalo: 2.2, intervaloMin: 2, velMax: 15, margem: 0,
+    geom: { pts: poly, rumoGraus: null }, cruzada: false, extraMin: 3, autonomiaMin: 27, reservaPct: 25,
+  });
+  assert.equal(r.ok, true, String(r.erros));
+  assert.equal(r.poligono, true);
+  perto(r.area, C.areaPoligono(poly), 1e-9, 'área do desenho');
+  assert.ok(r.caminho.length >= 2 * r.linhas);
+  assert.equal(r.rumoAutomatico, true);
+  // o retângulo que envolve o L é maior, então custa mais percurso do que o polígono
+  const env = C.retanguloMinimo(poly);
+  const rect = C.planejarFoto({
+    alt: 50, ovFrontal: 80, ovLateral: 70, intervalo: 2.2, intervaloMin: 2, velMax: 15, margem: 0,
+    largura: env.largura, comprimento: env.comprimento, cruzada: false, extraMin: 3, autonomiaMin: 27, reservaPct: 25,
+  });
+  assert.ok(r.fotos <= rect.fotos, `${r.fotos} vs ${rect.fotos}`);
+  // polígono inválido
+  const ruim = C.planejarFoto({ alt: 50, ovFrontal: 80, ovLateral: 70, intervalo: 2.2, velMax: 15, margem: 0,
+    geom: { pts: [[0, 0], [10, 10], [10, 0], [0, 10]], rumoGraus: 0 }, cruzada: false, extraMin: 0, autonomiaMin: 27, reservaPct: 25 });
+  assert.equal(ruim.ok, false);
+});
+
+// ---------- verificação independente: a grade realmente cobre a área? ----------
+
+/** Posições das fotos de uma passada, no referencial (u ao longo, v transversal) da própria passada. */
+function posicoesFotos(passada) {
+  const { linhas, t, nv } = passada.detalhe;
+  const fotos = [];
+  for (const l of linhas) for (const [a, b, k] of l.segs) for (let j = 0; j < k; j++) fotos.push([a + (j + 0.5) * (b - a) / k, l.v]);
+  return { t, nv, fotos };
+}
+function dentro(pts, x, y) { // ponto em polígono (par-ímpar)
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    if ((pts[i][1] > y) !== (pts[j][1] > y) &&
+        x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c;
+  }
+  return c;
+}
+/** Quantas imagens cobrem cada ponto de uma grade dentro do polígono. */
+function contarImagens(pts, passadas, footW, footH, passo) {
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const pos = passadas.map(posicoesFotos);
+  let min = Infinity, soma = 0, n = 0;
+  for (let x = Math.min(...xs) + passo / 2; x < Math.max(...xs); x += passo) {
+    for (let y = Math.min(...ys) + passo / 2; y < Math.max(...ys); y += passo) {
+      if (!dentro(pts, x, y)) continue;
+      let c = 0;
+      for (const p of pos) {
+        const u = x * p.t[0] + y * p.t[1], v = x * p.nv[0] + y * p.nv[1];
+        for (const f of p.fotos) if (Math.abs(u - f[0]) <= footH / 2 && Math.abs(v - f[1]) <= footW / 2) c++;
+      }
+      min = Math.min(min, c); soma += c; n++;
+    }
+  }
+  return { min, media: soma / n, n };
+}
+
+test('cobertura: nenhum ponto da área fica sem foto (retângulo, girado e em L), com ou sem margem', () => {
+  const cam = MAVIC.camera;
+  const footW = C.larguraChao(31.1, cam), footH = footW * cam.fotoH / cam.fotoW;
+  const pl = footW * 0.3, pf = footH * 0.2;
+  const formas = {
+    retangulo: [[0, 0], [70.7, 0], [70.7, 70.7], [0, 70.7]],
+    girado: girar([[0, 0], [120, 0], [120, 45], [0, 45]], 33, 50, 50),
+    emL: [[0, 0], [100, 0], [100, 40], [40, 40], [40, 90], [0, 90]],
+  };
+  for (const [nome, pts] of Object.entries(formas)) {
+    for (const margem of [0, 14]) {
+      const rumo = C.melhorRumo(pts, pl, pf, margem, false);
+      const pas = [C.passadaPoligono(pts, rumo, pl, pf, margem)];
+      const c = contarImagens(pts, pas, footW, footH, 1);
+      assert.ok(c.min >= 1, `${nome} margem ${margem}: ponto sem cobertura (mín ${c.min})`);
+    }
+  }
+});
+
+test('cobertura: o número de fotos calculado é o das fotos realmente posicionadas', () => {
+  const pts = [[0, 0], [100, 0], [100, 40], [40, 40], [40, 90], [0, 90]];
+  const p = C.passadaPoligono(pts, 15, 12.18, 6.09, 5);
+  assert.equal(posicoesFotos(p).fotos.length, p.fotos);
+});
+
+test('margem sugerida: dá às bordas ~ a sobreposição do miolo, e sem margem as bordas ficam bem mais fracas', () => {
+  const cam = MAVIC.camera;
+  const footW = C.larguraChao(31.1, cam), footH = footW * cam.fotoH / cam.fotoW;
+  const pl = footW * 0.3, pf = footH * 0.2;
+  const ms = C.margemSugerida(footW, footH, pl, pf);
+  perto(ms, 14.2, 0.1, 'margem sugerida (lateral manda)');
+  const pts = [[0, 0], [70.7, 0], [70.7, 70.7], [0, 70.7]];
+  const nominal = 1 / (0.3 * 0.2); // imagens por ponto com 80% / 70% de sobreposição
+  const sem = contarImagens(pts, [C.passadaPoligono(pts, 90, pl, pf, 0)], footW, footH, 1);
+  const com = contarImagens(pts, [C.passadaPoligono(pts, 90, pl, pf, ms)], footW, footH, 1);
+  assert.ok(sem.min < 0.5 * nominal, `sem margem o pior ponto tem ${sem.min} imagens (nominal ${nominal.toFixed(1)})`);
+  assert.ok(com.min >= 0.85 * nominal, `com a margem sugerida o pior ponto tem ${com.min} imagens (nominal ${nominal.toFixed(1)})`);
+});
+
+test('passagem cruzada: cada ponto recebe ≈ o dobro de imagens', () => {
+  const cam = MAVIC.camera;
+  const footW = C.larguraChao(31.1, cam), footH = footW * cam.fotoH / cam.fotoW;
+  const pl = footW * 0.3, pf = footH * 0.2;
+  const pts = [[0, 0], [70.7, 0], [70.7, 70.7], [0, 70.7]];
+  const a = C.passadaPoligono(pts, 90, pl, pf, 14), b = C.passadaPoligono(pts, 0, pl, pf, 14);
+  const um = contarImagens(pts, [a], footW, footH, 1), dois = contarImagens(pts, [a, b], footW, footH, 1);
+  perto(dois.media / um.media, 2, 0.01, 'razão de imagens');
+});
+
 test('as cópias servidas pelo dashboard local e pelo Firebase são idênticas', () => {
   const raiz = path.join(__dirname, '..');
-  for (const arq of ['planejamento.html', 'planejamento-calc.js']) {
+  for (const arq of ['planejamento.html', 'planejamento-calc.js', 'planejamento-mapa.js']) {
     const a = fs.readFileSync(path.join(raiz, 'firebase', 'public', arq));
     const b = fs.readFileSync(path.join(raiz, 'receiver', 'web', arq));
     assert.ok(a.equals(b), `${arq} difere entre firebase/public e receiver/web — rode: python tools/sync_planejamento.py`);

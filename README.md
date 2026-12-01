@@ -28,9 +28,9 @@ só um deles:
 - `receiver/receiver.py` — receptor UDP no PC; mostra no terminal, grava `.jsonl` + `.csv` em `logs/` e serve o dashboard.
 - `receiver/webserver.py` + `receiver/web/index.html` — servidor HTTP/SSE e a página do dashboard (mapa, instrumentos).
 - `tools/simulate.py` — simulador de voo para testar o dashboard sem o drone.
-- `firebase/public/planejamento.html` + `planejamento-calc.js` — calculadora de planejamento de missão
-  (ver [Planejamento de missão](#planejamento-de-missão)); `tools/sync_planejamento.py` copia os dois
-  para `receiver/web/` e `tests/` tem os testes da matemática.
+- `firebase/public/planejamento.html` + `planejamento-calc.js` + `planejamento-mapa.js` — calculadora de
+  planejamento de missão (ver [Planejamento de missão](#planejamento-de-missão)); `tools/sync_planejamento.py`
+  copia os três para `receiver/web/` e `tests/` tem os testes da matemática.
 - `firebase/` — configuração do Firebase Hosting + Realtime Database: dashboard web na nuvem,
   alternativa ao `receiver/` que não depende do PC estar ligado nem na mesma rede. Opcional —
   veja [`firebase/README.md`](firebase/README.md) para o passo a passo completo.
@@ -41,20 +41,47 @@ uma missão **antes de voar** (`planejamento.html`; roda inteira no navegador, n
 Ela usa as contas do material de referência sobre mapeamento com o Mavic Pro e o Litchi, e os padrões
 reproduzem o exemplo de lá (0,5 ha a 31,1 m, sobreposição 80/70).
 
-- **📷 Fotos (mapeamento):** informe altitude, sobreposição frontal/lateral e intervalo entre disparos e
-  veja GSD, área do quadro no chão, espaçamento entre linhas e fotos, velocidade, distância voada,
-  número de fotos, **tempo de missão** e uso da bateria; mais uma tabela de como a altitude muda tudo
-  isso e a altitude necessária para um GSD alvo.
-- **🎬 Vídeo (mapeamento):** GSD e área do quadro em 4K/C4K/2,7K/Full HD, velocidade máxima sem borrão
-  (GSD × borrão aceito × obturador), sobreposição frontal resultante e quantos quadros extrair.
-- **🧍 Vídeo (detecção de pessoas):** pixels por pessoa, **altitude máxima** para o tamanho de quadro
-  que o modelo processa (≈ 12, 25, 37 e 74 m para 640, 1280, 1920 e 3840 px), tempo da pessoa no quadro
-  e detecções por pessoa.
+**Modelo do drone.** Escolha **Mavic Pro**, **Matrice 4E** (câmera grande-angular) ou **Personalizado**:
+o modelo preenche sensor, focal, resolução, campo de visão, autonomia, velocidade máxima, formatos de foto
+(JPEG, JPEG + RAW), **intervalo mínimo e padrão de disparo** (Mavic Pro: 2 s JPEG / 5 s RAW; Matrice 4E:
+0,5 s JPEG / 2 s RAW, com as opções do app listadas) e os modos de vídeo com o limite de fps. Editar sensor,
+focal ou resolução troca para "Personalizado". O intervalo abaixo do mínimo do modelo é recusado.
 
-Área, margem da grade, bateria e dados da câmera (editáveis) valem para as três abas, e o que você digita
-fica salvo no navegador. É **planejamento**: estima a partir de fórmulas, não lê dados de fotos ou
-vídeos já gravados. Fórmulas e testes: [`firebase/public/planejamento-calc.js`](firebase/public/planejamento-calc.js)
-e `node --test tests/*.test.js` (confere os números do material de referência).
+**Área no mapa.** Desenhe o polígono da área a mapear ou percorrer (Leaflet + OpenStreetMap/Esri; precisa
+de internet só para o mapa). A área, o retângulo mínimo (largura × comprimento) e o perímetro vêm do
+desenho; os vértices podem ser arrastados, criados (ponto no meio da aresta) e excluídos. As linhas de voo
+seguem o rumo **automático** (o que dá o menor percurso) ou um rumo manual, e o percurso aparece sobre o mapa.
+Sem desenho, digite largura e comprimento.
+
+**Altitude e GSD ligados.** Em cada aba, alterar a altitude recalcula o GSD e vice-versa.
+
+- **📷 Fotos (mapeamento):** altitude/GSD, sobreposição frontal/lateral e intervalo entre disparos →
+  GSD, quadro no chão, espaçamento entre linhas e fotos, velocidade, distância voada, número de fotos,
+  **tempo de missão**, uso da bateria, **margem de grade sugerida** e uma tabela de como a altitude muda tudo.
+- **🎬 Vídeo (mapeamento):** GSD e quadro em 4K/C4K/2,7K/Full HD (conforme o modelo), velocidade máxima sem
+  borrão (GSD × borrão aceito × obturador), sobreposição frontal resultante e quantos quadros extrair.
+- **🧍 Vídeo (identificação de pessoas) — BETA, em desenvolvimento:** pixels por pessoa, **altitude máxima**
+  para o tamanho de quadro do modelo (Mavic Pro: ≈ 12, 25, 37 e 74 m para 640, 1280, 1920 e 3840 px),
+  tempo da pessoa no quadro e detecções por pessoa. Conferida só contra o material de referência.
+
+Bateria, margem e a câmera valem para as três abas, e o que você digita (inclusive o desenho) fica salvo no
+navegador. É **planejamento**: estima a partir de fórmulas, não lê fotos ou vídeos gravados.
+
+**Revisão das contas.** Um simulador independente posiciona as fotos e conta imagens por ponto do terreno:
+o número de fotos calculado bate com o das fotos posicionadas e nenhum ponto da área fica sem cobertura (com
+polígonos girados e em L, com e sem passagem cruzada). A revisão corrigiu a distância voada (a troca de linha
+usa o espaçamento real, não o nominal: até 6% de erro com poucas linhas), a escolha da serpentina (o sentido
+é otimizado) e passou a calcular a margem sugerida: **meia pegada − meio espaçamento**, o que iguala a
+sobreposição das bordas à do miolo (sem margem, as bordas ficam bem mais fracas).
+
+**Limites dos dados.** *Matrice 4E:* a DJI publica 4/3", 20 MP, 5280×3956, 24 mm equivalente, FOV 84° e os
+intervalos, mas **não** o tamanho do sensor nem a focal em mm; usamos 17,3 mm e 12,0 mm (derivados, o FOV
+calculado bate com os 84,0° oficiais) — confira com a sua unidade. *Mavic Pro:* 6,17 mm / 4,73 mm vêm do
+material de referência (FOV calculado 78,4° contra 78,8° oficial); a velocidade usada é 15 m/s (a DJI informa
+até ≈ 18 m/s) e os intervalos de 2 s/5 s vêm de suporte e fóruns da DJI. Nada disso foi validado em voo real.
+
+Fórmulas e testes: [`firebase/public/planejamento-calc.js`](firebase/public/planejamento-calc.js) e
+`node --test tests/planejamento-calc.test.js` (confere o material de referência, a geometria e a cobertura).
 
 A fonte única fica em `firebase/public/` (é o que o Hosting publica). Depois de editar a página, rode
 `python tools/sync_planejamento.py` para atualizar a cópia servida pelo dashboard local — o teste falha se

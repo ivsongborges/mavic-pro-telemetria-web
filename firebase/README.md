@@ -93,8 +93,10 @@ Duas diferenças, pela natureza da nuvem em vez de UDP direto:
 
 ## Planejamento de missão
 O cabeçalho do dashboard tem o botão **🧮 Planejamento**, que abre `planejamento.html`: uma calculadora
-de tempo de missão, GSD, fotos, bateria e altitude máxima para detectar pessoas, que roda só no navegador
-(não usa o Firebase). Está em `public/`, então `firebase deploy --only hosting` publica junto com o
+de tempo de missão, GSD, fotos, bateria e altitude máxima para detectar pessoas (aba beta), com seletor de
+drone (Mavic Pro, Matrice 4E), área desenhada no mapa e altitude ↔ GSD ligados. Roda só no navegador (não
+usa o Firebase; o mapa carrega do OpenStreetMap/Esri). Está em `public/` (`planejamento.html`,
+`planejamento-calc.js`, `planejamento-mapa.js`), então `firebase deploy --only hosting` publica junto com o
 dashboard. É a **fonte única**: depois de editar, rode `python tools/sync_planejamento.py` (na raiz do
 repositório) para copiar para `receiver/web/`. Detalhes no [README principal](../README.md#planejamento-de-missão).
 

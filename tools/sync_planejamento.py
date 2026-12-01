@@ -15,7 +15,7 @@ import sys
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGEM = os.path.join(RAIZ, "firebase", "public")
 DESTINO = os.path.join(RAIZ, "receiver", "web")
-ARQUIVOS = ["planejamento.html", "planejamento-calc.js"]
+ARQUIVOS = ["planejamento.html", "planejamento-calc.js", "planejamento-mapa.js"]
 
 
 def igual(a, b):

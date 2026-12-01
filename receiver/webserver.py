@@ -2,7 +2,7 @@
 
 Rotas:
     /             página do dashboard (web/index.html)
-    /planejamento.html   calculadora de planejamento de missão (+ planejamento-calc.js)
+    /planejamento.html   calculadora de planejamento de missão (+ planejamento-calc.js, planejamento-mapa.js)
     /events       Server-Sent Events: uma mensagem JSON por pacote de telemetria
     /api/latest   último pacote (JSON)
     /api/track    trilha de posições [[lat, lon, alt, ts], ...]
@@ -24,6 +24,7 @@ INDEX = os.path.join(WEB_DIR, "index.html")
 STATIC = {
     "/planejamento.html": ("planejamento.html", "text/html; charset=utf-8"),
     "/planejamento-calc.js": ("planejamento-calc.js", "application/javascript; charset=utf-8"),
+    "/planejamento-mapa.js": ("planejamento-mapa.js", "application/javascript; charset=utf-8"),
 }
 
 
