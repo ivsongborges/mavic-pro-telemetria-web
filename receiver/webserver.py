@@ -2,6 +2,7 @@
 
 Rotas:
     /             página do dashboard (web/index.html)
+    /planejamento.html   calculadora de planejamento de missão (+ planejamento-calc.js)
     /events       Server-Sent Events: uma mensagem JSON por pacote de telemetria
     /api/latest   último pacote (JSON)
     /api/track    trilha de posições [[lat, lon, alt, ts], ...]
@@ -18,6 +19,12 @@ from urllib.parse import parse_qs, urlsplit
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 INDEX = os.path.join(WEB_DIR, "index.html")
+# Arquivos estáticos servidos além do dashboard (lista fechada: nada de caminho vindo da URL).
+# Fonte única em firebase/public/; esta cópia vem de tools/sync_planejamento.py.
+STATIC = {
+    "/planejamento.html": ("planejamento.html", "text/html; charset=utf-8"),
+    "/planejamento-calc.js": ("planejamento-calc.js", "application/javascript; charset=utf-8"),
+}
 
 
 def _valid_pos(lat, lon):
@@ -100,6 +107,13 @@ def make_handler(hub):
                         self._send(200, f.read(), "text/html; charset=utf-8")
                 except OSError:
                     self._send(500, b"web/index.html nao encontrado", "text/plain")
+            elif path in STATIC:
+                nome, ctype = STATIC[path]
+                try:
+                    with open(os.path.join(WEB_DIR, nome), "rb") as f:
+                        self._send(200, f.read(), ctype)
+                except OSError:
+                    self._send(500, f"web/{nome} nao encontrado".encode(), "text/plain")
             elif path == "/api/latest":
                 with hub.cond:
                     body = hub.payload.encode()

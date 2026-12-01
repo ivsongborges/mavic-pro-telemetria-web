@@ -42,6 +42,9 @@
   button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
            padding: 4px 10px; cursor: pointer; font: inherit; }
   button:hover { border-color: var(--accent); }
+  .linkbtn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+             padding: 4px 10px; text-decoration: none; white-space: nowrap; }
+  .linkbtn:hover { border-color: var(--accent); }
   #coords { font-variant-numeric: tabular-nums; color: var(--muted); }
 
   .side { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
@@ -117,6 +120,7 @@
   <span class="meta">Perdidos <b id="lost">0</b></span>
   <span class="meta">Taxa <b id="rate">--</b> Hz</span>
   <span class="seg"><button id="modeLive" class="active">Ao vivo</button><button id="modeReplay">Replay</button></span>
+  <a class="linkbtn" href="planejamento.html" target="_blank" rel="noopener" title="Calculadora de missão: tempo, GSD, fotos, bateria, altitude para detectar pessoas">🧮 Planejamento</a>
   <span class="spacer"></span>
   <span class="meta">Hora do drone/celular <b id="clock">--:--:--</b></span>
 </header>
